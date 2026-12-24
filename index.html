@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="theme-color" content="#2563eb">
+<link rel="manifest" href="/manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Счётчики</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #f3f4f6; color: #111827; padding-bottom: 80px;
+    min-height: 100vh;
+  }
+  header {
+    background: linear-gradient(135deg, #2563eb, #1e40af);
+    color: white; padding: 20px 16px 16px; position: sticky; top: 0; z-index: 10;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  }
+  header h1 { font-size: 22px; font-weight: 600; }
+  header .total { margin-top: 8px; font-size: 14px; opacity: 0.9; }
+  header .total b { font-size: 20px; display: block; margin-top: 2px; }
+  .tabs {
+    display: flex; background: white; border-bottom: 1px solid #e5e7eb;
+    position: sticky; top: 72px; z-index: 9;
+  }
+  .tab {
+    flex: 1; padding: 12px; text-align: center; font-size: 14px;
+    font-weight: 500; color: #6b7280; cursor: pointer;
+    border-bottom: 2px solid transparent; transition: all 0.2s;
+  }
+  .tab.active { color: #2563eb; border-bottom-color: #2563eb; }
+  .container { padding: 16px; }
+  .card {
+    background: white; border-radius: 12px; padding: 16px;
+    margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    border-left: 4px solid #6b7280;
+  }
+  .card.cold { border-left-color: #2563eb; }
+  .card.hot { border-left-color: #dc2626; }
+  .card.electric { border-left-color: #eab308; }
+  .card.other { border-left-color: #6b7280; }
+  .card h3 { font-size: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+  .card .icon { font-size: 20px; cursor: pointer; }
+  .readings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px; color: #6b7280; margin-bottom: 12px; }
+  .readings div b { color: #111827; font-size: 15px; display: block; }
+  .sum {
+    padding: 10px 12px; border-radius: 6px; font-size: 14px; margin-bottom: 12px;
+    border-left: 3px solid;
+  }
+  .sum.cold { background: #eff6ff; border-color: #2563eb; }
+  .sum.cold b { color: #1e40af; }
+  .sum.hot { background: #fef2f2; border-color: #dc2626; }
+  .sum.hot b { color: #991b1b; }
+  .sum.electric { background: #fefce8; border-color: #eab308; }
+  .sum.electric b { color: #854d0e; }
+  .sum.other { background: #f3f4f6; border-color: #6b7280; }
+  .sum.other b { color: #374151; }
+  .btn {
+    width: 100%; padding: 12px; border: none; border-radius: 8px;
+    background: #2563eb; color: white; font-size: 15px; font-weight: 500;
+    cursor: pointer; transition: background 0.2s;
+  }
+  .btn:active { background: #1e40af; }
+  .btn.cold { background: #2563eb; }
+  .btn.cold:active { background: #1e40af; }
+  .btn.hot { background: #dc2626; }
+  .btn.hot:active { background: #991b1b; }
+  .btn.electric { background: #eab308; color: #422006; }
+  .btn.electric:active { background: #ca8a04; }
+  .btn.other { background: #6b7280; }
+  .btn.other:active { background: #4b5563; }
+  .btn.secondary { background: #f3f4f6; color: #374151; }
+  .btn.danger { background: #ef4444; }
+  .btn.small { padding: 8px 12px; font-size: 13px; width: auto; }
+  .input-group { margin-bottom: 12px; }
+  .input-group label { display: block; font-size: 13px; color: #6b7280; margin-bottom: 4px; }
+  .input-group input, .input-group select {
+    width: 100%; padding: 10px 12px; border: 1px solid #d1d5db;
+    border-radius: 8px; font-size: 15px; background: white;
+  }
+  .input-group input:focus, .input-group select:focus { outline: none; border-color: #2563eb; }
+  .history-item {
+    padding: 12px 0; border-bottom: 1px solid #f3f4f6;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  .history-item:last-child { border-bottom: none; }
+  .history-item .left { flex: 1; min-width: 0; }
+  .history-item .date { font-size: 12px; color: #6b7280; }
+  .history-item .name { font-size: 14px; font-weight: 500; }
+  .history-item .value { text-align: right; flex-shrink: 0; }
+  .history-item .value .delta { font-size: 12px; color: #059669; }
+  .history-item .value .amount { font-size: 15px; font-weight: 600; }
+  .history-item .edit-btn {
+    background: #f3f4f6; border: none; border-radius: 6px;
+    padding: 6px 10px; font-size: 14px; cursor: pointer; flex-shrink: 0;
+  }
+  .history-item .edit-btn:active { background: #e5e7eb; }
+  .empty { text-align: center; padding: 40px 20px; color: #9ca3af; }
+  .modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5);
+    z-index: 100; align-items: flex-end; justify-content: center;
+  }
+  .modal.show { display: flex; }
+  .modal-content {
+    background: white; width: 100%; max-width: 500px;
+    border-radius: 16px 16px 0 0; padding: 20px;
+    max-height: 85vh; overflow-y: auto;
+    animation: slideUp 0.3s ease;
+  }
+  @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  .modal-content h2 { font-size: 18px; margin-bottom: 16px; }
+  .close-x {
+    float: right; font-size: 24px; cursor: pointer; color: #9ca3af;
+    line-height: 1; padding: 0 4px;
+  }
+  .counter-actions { display: flex; gap: 8px; margin-top: 8px; }
+  .counter-actions .btn { flex: 1; }
+  .tariff-row {
+    display: flex; gap: 8px; align-items: center; margin-bottom: 8px;
+    padding: 10px; background: #f9fafb; border-radius: 8px;
+  }
+  .tariff-row .name { flex: 1; font-size: 14px; }
+  .tariff-row input { width: 100px; padding: 6px 8px; font-size: 14px; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: 11px; font-weight: 500;
+  }
+  .badge.cold { background: #dbeafe; color: #1e40af; }
+  .badge.hot { background: #fee2e2; color: #991b1b; }
+  .badge.electric { background: #fef3c7; color: #854d0e; }
+  .badge.other { background: #e5e7eb; color: #374151; }
+  .hint { font-size: 12px; color: #9ca3af; margin-top: 4px; }
+  .type-selector { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+  .type-option {
+    padding: 10px; border: 2px solid #e5e7eb; border-radius: 8px;
+    text-align: center; cursor: pointer; font-size: 13px; font-weight: 500;
+    transition: all 0.2s;
+  }
+  .type-option.selected { border-width: 2px; }
+  .type-option.cold.selected { border-color: #2563eb; background: #eff6ff; color: #1e40af; }
+  .type-option.hot.selected { border-color: #dc2626; background: #fef2f2; color: #991b1b; }
+  .type-option.electric.selected { border-color: #eab308; background: #fefce8; color: #854d0e; }
+  .type-option.other.selected { border-color: #6b7280; background: #f3f4f6; color: #374151; }
+  .ocr-section { margin-top: 12px; padding: 12px; background: #f9fafb; border-radius: 8px; }
+  .ocr-btn {
+    width: 100%; padding: 10px; border: 2px dashed #d1d5db; border-radius: 8px;
+    background: white; color: #374151; font-size: 14px; cursor: pointer;
+    transition: all 0.2s;
+  }
+  .ocr-btn:active { background: #f3f4f6; border-color: #2563eb; }
+  .ocr-progress { margin-top: 8px; }
+  .ocr-progress-bar {
+    width: 100%; height: 6px; background: #e5e7eb; border-radius: 3px;
+    overflow: hidden; margin-top: 4px;
+  }
+  .ocr-progress-fill {
+    height: 100%; background: #2563eb; transition: width 0.3s;
+  }
+  .ocr-status { font-size: 12px; color: #6b7280; margin-top: 4px; }
+  .preview-container { margin-top: 10px; }
+  .preview-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .preview-box { text-align: center; }
+  .preview-box img { width: 100%; max-height: 150px; object-fit: contain; border-radius: 6px; border: 1px solid #e5e7eb; }
+  .preview-box .label { font-size: 11px; color: #6b7280; margin-top: 4px; }
+  .mode-selector { margin-top: 10px; }
+  .mode-selector label { font-size: 12px; color: #6b7280; display: block; margin-bottom: 4px; }
+  .mode-selector select {
+    width: 100%; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px;
+    font-size: 13px; background: white;
+  }
+  .retry-btn {
+    margin-top: 8px; width: 100%; padding: 8px; border: 1px solid #2563eb;
+    border-radius: 6px; background: white; color: #2563eb; font-size: 13px;
+    cursor: pointer; display: none;
+  }
+  .retry-btn:active { background: #eff6ff; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>💧 Счётчики</h1>
+  <div class="total">К оплате за текущий период: <b id="totalSum">0 ₽</b></div>
+</header>
+
+<div class="tabs">
+  <div class="tab active" data-tab="counters">Счётчики</div>
+  <div class="tab" data-tab="history">История</div>
+  <div class="tab" data-tab="settings">Настройки</div>
+</div>
+
+<div class="container">
+  <div id="tab-counters"></div>
+  <div id="tab-history" style="display:none"></div>
+  <div id="tab-settings" style="display:none"></div>
+</div>
+
+<!-- Модалка ввода показаний -->
+<div class="modal" id="modalReading">
+  <div class="modal-content">
+    <span class="close-x" onclick="closeModal('modalReading')">×</span>
+    <h2 id="modalTitle">Передать показания</h2>
+    <div class="input-group">
+      <label>Новые показания</label>
+      <input type="number" id="newReading" step="0.001" inputmode="decimal" placeholder="0">
+      <div class="hint" id="prevHint">Предыдущие: —</div>
+    </div>
+    
+    <div class="ocr-section">
+      <button class="ocr-btn" onclick="document.getElementById('ocrFile').click()">
+        📷 Распознать с фото
+      </button>
+      <input type="file" id="ocrFile" accept="image/*" capture="environment" style="display:none" onchange="handleOcrImage(event)">
+      
+      <div class="mode-selector">
+        <label>Режим обработки:</label>
+        <select id="ocrMode">
+          <option value="auto">Авто (рекомендуется)</option>
+          <option value="contrast">Высокий контраст</option>
+          <option value="invert">Инверсия (для светлых цифр)</option>
+          <option value="none">Без обработки</option>
+        </select>
+      </div>
+      
+      <div class="ocr-progress" id="ocrProgress" style="display:none">
+        <div class="ocr-progress-bar">
+          <div class="ocr-progress-fill" id="ocrProgressFill" style="width:0%"></div>
+        </div>
+        <div class="ocr-status" id="ocrStatus">Загрузка...</div>
+      </div>
+      
+      <div class="preview-container" id="ocrPreview"></div>
+      
+      <button class="retry-btn" id="retryBtn" onclick="retryOcr()">🔄 Попробовать другой режим</button>
+    </div>
+    
+    <div style="height:12px"></div>
+    <button class="btn" onclick="saveReading()">Сохранить и рассчитать</button>
+  </div>
+</div>
+
+<!-- Модалка настроек счётчика -->
+<div class="modal" id="modalCounter">
+  <div class="modal-content">
+    <span class="close-x" onclick="closeModal('modalCounter')">×</span>
+    <h2 id="counterModalTitle">Настройки счётчика</h2>
+    <div class="input-group">
+      <label>Тип счётчика</label>
+      <div class="type-selector" id="typeSelector">
+        <div class="type-option cold" data-type="cold" onclick="selectType('cold')">💧 Холодная вода</div>
+        <div class="type-option hot" data-type="hot" onclick="selectType('hot')">🔥 Горячая вода</div>
+        <div class="type-option electric" data-type="electric" onclick="selectType('electric')">⚡ Электроэнергия</div>
+        <div class="type-option other" data-type="other" onclick="selectType('other')">🔧 Другое</div>
+      </div>
+    </div>
+    <div class="input-group">
+      <label>Название</label>
+      <input type="text" id="counterName" placeholder="Например: ХВС кухня">
+    </div>
+    <div class="input-group">
+      <label>Единица измерения</label>
+      <input type="text" id="counterUnit" placeholder="м³, кВт·ч">
+    </div>
+    <div class="input-group">
+      <label>Начальные показания</label>
+      <input type="number" id="counterInitial" step="0.001" inputmode="decimal" placeholder="0">
+      <div class="hint">Число, которое сейчас на табло счётчика. От него пойдёт расчёт.</div>
+    </div>
+    <div class="input-group">
+      <label>Тариф (₽ за единицу)</label>
+      <input type="number" id="counterTariff" step="0.01" inputmode="decimal">
+    </div>
+    <button class="btn" onclick="saveCounter()">Сохранить</button>
+    <div style="height:8px"></div>
+    <button class="btn danger" id="deleteCounterBtn" onclick="deleteCounter()">Удалить счётчик</button>
+  </div>
+</div>
+
+<!-- Модалка редактирования записи истории -->
+<div class="modal" id="modalEditHistory">
+  <div class="modal-content">
+    <span class="close-x" onclick="closeModal('modalEditHistory')">×</span>
+    <h2>Редактировать показания</h2>
+    <div class="input-group">
+      <label>Предыдущие показания</label>
+      <input type="number" id="editPrevious" step="0.001" inputmode="decimal">
+    </div>
+    <div class="input-group">
+      <label>Текущие показания</label>
+      <input type="number" id="editCurrent" step="0.001" inputmode="decimal">
+    </div>
+    <div class="input-group">
+      <label>Дата передачи</label>
+      <input type="datetime-local" id="editDate">
+    </div>
+    <div class="hint" style="margin-bottom:12px">После сохранения все последующие записи будут пересчитаны автоматически.</div>
+    <button class="btn" onclick="saveHistoryEdit()">Сохранить</button>
+  </div>
+</div>
+
+<script>
+// ============ ХРАНИЛИЩЕ ============
+const STORAGE_KEY = 'counters_app_v2';
+let state = loadState();
+let lastOcrFile = null;
+
+function detectType(name) {
+  const n = (name || '').toLowerCase();
+  if (/холод|хвс|cold/.test(n)) return 'cold';
+  if (/горяч|гвс|hot/.test(n)) return 'hot';
+  if (/электро|квт|electric|свет/.test(n)) return 'electric';
+  return 'other';
+}
+
+function migrateState(data) {
+  if (!data.counters) return data;
+  data.counters.forEach(c => {
+    if (!c.type) c.type = detectType(c.name);
+    if (c.initialReading === undefined) c.initialReading = c.previous || 0;
+    if (c.history) {
+      c.history.forEach((h, i) => {
+        if (!h.id) h.id = 'h' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 7);
+      });
+    }
+  });
+  return data;
+}
+
+function loadState() {
+  const raw = localStorage.getItem(STORAGE_KEY);
+  const oldRaw = localStorage.getItem('counters_app_v1');
+  let data = null;
+  if (raw) {
+    try { data = JSON.parse(raw); } catch(e) {}
+  } else if (oldRaw) {
+    try {
+      data = JSON.parse(oldRaw);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch(e) {}
+  }
+  if (data) return migrateState(data);
+
+  return {
+    counters: [
+      { id: 'c1', name: 'Холодная вода', unit: 'м³', tariff: 45.00, type: 'cold',
+        initialReading: 0, current: 0, previous: 0, lastDate: null, history: [] },
+      { id: 'c2', name: 'Горячая вода', unit: 'м³', tariff: 220.00, type: 'hot',
+        initialReading: 0, current: 0, previous: 0, lastDate: null, history: [] },
+      { id: 'c3', name: 'Электроэнергия', unit: 'кВт·ч', tariff: 6.00, type: 'electric',
+        initialReading: 0, current: 0, previous: 0, lastDate: null, history: [] }
+    ]
+  };
+}
+
+function saveState() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+// ============ ВКЛАДКИ ============
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const name = tab.dataset.tab;
+    document.getElementById('tab-counters').style.display = name === 'counters' ? '' : 'none';
+    document.getElementById('tab-history').style.display = name === 'history' ? '' : 'none';
+    document.getElementById('tab-settings').style.display = name === 'settings' ? '' : 'none';
+    render();
+  });
+});
+
+// ============ РЕНДЕР ============
+function render() {
+  renderCounters();
+  renderHistory();
+  renderSettings();
+  renderTotal();
+}
+
+function renderCounters() {
+  const container = document.getElementById('tab-counters');
+  if (state.counters.length === 0) {
+    container.innerHTML = '<div class="empty">Нет счётчиков. Добавьте в настройках.</div>';
+    return;
+  }
+  container.innerHTML = state.counters.map(c => {
+    const delta = Math.max(0, c.current - c.previous);
+    const sum = delta * c.tariff;
+    const lastDate = c.lastDate ? new Date(c.lastDate).toLocaleDateString('ru-RU') : '—';
+    const type = c.type || 'other';
+    return `
+      <div class="card ${type}">
+        <h3>
+          <span>${escapeHtml(c.name)} <span class="badge ${type}">${escapeHtml(c.unit)}</span></span>
+          <span class="icon" onclick="openCounterSettings('${c.id}')">⚙️</span>
+        </h3>
+        <div class="readings">
+          <div>Предыдущее<b>${formatNum(c.previous)}</b></div>
+          <div>Текущее<b>${formatNum(c.current)}</b></div>
+          <div>Расход<b>${formatNum(delta)} ${escapeHtml(c.unit)}</b></div>
+          <div>Передано<b style="font-size:13px">${lastDate}</b></div>
+        </div>
+        <div class="sum ${type}">Тариф: ${formatNum(c.tariff)} ₽/${escapeHtml(c.unit)} → <b>${formatNum(sum)} ₽</b></div>
+        <div class="counter-actions">
+          <button class="btn ${type}" onclick="openReading('${c.id}')">📝 Передать показания</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderHistory() {
+  const container = document.getElementById('tab-history');
+  const all = [];
+  state.counters.forEach(c => {
+    (c.history || []).forEach(h => {
+      all.push({ ...h, counterId: c.id, counterName: c.name, unit: c.unit, tariff: c.tariff, type: c.type || 'other' });
+    });
+  });
+  all.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+  if (all.length === 0) {
+    container.innerHTML = '<div class="empty">История пуста.<br>Начните передавать показания.</div>';
+    return;
+  }
+
+  container.innerHTML = '<div class="card">' + all.map(h => {
+    const delta = Math.max(0, h.current - h.previous);
+    const sum = delta * h.tariff;
+    return `
+      <div class="history-item">
+        <div class="left">
+          <div class="name">${escapeHtml(h.counterName)}</div>
+          <div class="date">${new Date(h.date).toLocaleString('ru-RU', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}</div>
+        </div>
+        <div class="value">
+          <div class="delta">+${formatNum(delta)} ${escapeHtml(h.unit)}</div>
+          <div class="amount">${formatNum(sum)} ₽</div>
+        </div>
+        <button class="edit-btn" onclick="openEditHistory('${h.counterId}','${h.id}')">✏️</button>
+      </div>
+    `;
+  }).join('') + '</div>';
+}
+
+function renderSettings() {
+  const container = document.getElementById('tab-settings');
+  container.innerHTML = `
+    <div class="card">
+      <h3>Тарифы</h3>
+      ${state.counters.map(c => `
+        <div class="tariff-row">
+          <div class="name">${escapeHtml(c.name)}</div>
+          <input type="number" step="0.01" value="${c.tariff}" onchange="updateTariff('${c.id}', this.value)">
+          <span style="font-size:12px;color:#6b7280">₽/${escapeHtml(c.unit)}</span>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="card">
+      <h3>Счётчики</h3>
+      <button class="btn secondary" onclick="addCounter()">➕ Добавить счётчик</button>
+    </div>
+
+    <div class="card">
+      <h3>Данные</h3>
+      <button class="btn secondary" onclick="exportData()" style="margin-bottom:8px">📤 Экспорт в файл</button>
+      <button class="btn secondary" onclick="document.getElementById('importFile').click()">📥 Импорт из файла</button>
+      <input type="file" id="importFile" accept=".json" style="display:none" onchange="importData(event)">
+      <div style="height:8px"></div>
+      <button class="btn danger" onclick="resetAll()">🗑 Сбросить все данные</button>
+    </div>
+
+    <div class="card" style="background:#f9fafb;font-size:12px;color:#6b7280">
+      <b>Как установить на главный экран:</b><br>
+      <b>Android (Chrome):</b> меню ⋮ → «Добавить на главный экран»<br>
+      <b>iPhone (Safari):</b> кнопка «Поделиться» ↗ → «На экран Домой»
+    </div>
+  `;
+}
+
+function renderTotal() {
+  let total = 0;
+  state.counters.forEach(c => {
+    const delta = Math.max(0, c.current - c.previous);
+    total += delta * c.tariff;
+  });
+  document.getElementById('totalSum').textContent = formatNum(total) + ' ₽';
+}
+
+// ============ ПРЕДОБРАБОТКА ИЗОБРАЖЕНИЯ ============
+function preprocessImage(file, mode) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const reader = new FileReader();
+    
+    reader.onload = e => {
+      img.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const ctx = canvas.getContext('2d');
+          
+          // Увеличение размера для лучшего OCR
+          const maxWidth = 1500;
+          let width = img.width;
+          let height = img.height;
+          if (width < maxWidth) {
+            const scale = maxWidth / width;
+            width = maxWidth;
+            height = Math.round(height * scale);
+          }
+          
+          canvas.width = width;
+          canvas.height = height;
+          
+          // Рисуем изображение
+          ctx.drawImage(img, 0, 0, width, height);
+          
+          if (mode === 'none') {
+            canvas.toBlob(blob => resolve({ blob, url: canvas.toDataURL() }), 'image/jpeg', 0.95);
+            return;
+          }
+          
+          // Получаем данные пикселей
+          const imageData = ctx.getImageData(0, 0, width, height);
+          const data = imageData.data;
+          
+          // 1. Конвертация в grayscale
+          for (let i = 0; i < data.length; i += 4) {
+            const gray = data[i] * 0.299 + data[i+1] * 0.587 + data[i+2] * 0.114;
+            data[i] = data[i+1] = data[i+2] = gray;
+          }
+          
+          // 2. Повышение контраста
+          if (mode === 'auto' || mode === 'contrast') {
+            const contrast = 1.5;
+            const intercept = 128 * (1 - contrast);
+            for (let i = 0; i < data.length; i += 4) {
+              const val = data[i] * contrast + intercept;
+              data[i] = data[i+1] = data[i+2] = Math.max(0, Math.min(255, val));
+            }
+          }
+          
+          // 3. Бинаризация (Otsu's method)
+          if (mode === 'auto' || mode === 'contrast') {
+            // Вычисляем порог Otsu
+            const histogram = new Array(256).fill(0);
+            for (let i = 0; i < data.length; i += 4) {
+              histogram[data[i]]++;
+            }
+            const total = width * height;
+            let sum = 0;
+            for (let i = 0; i < 256; i++) sum += i * histogram[i];
+            
+            let sumB = 0, wB = 0, wF = 0;
+            let maxVariance = 0;
+            let threshold = 128;
+            
+            for (let t = 0; t < 256; t++) {
+              wB += histogram[t];
+              if (wB === 0) continue;
+              wF = total - wB;
+              if (wF === 0) break;
+              
+              sumB += t * histogram[t];
+              const mB = sumB / wB;
+              const mF = (sum - sumB) / wF;
+              const variance = wB * wF * (mB - mF) * (mB - mF);
+              
+              if (variance > maxVariance) {
+                maxVariance = variance;
+                threshold = t;
+              }
+            }
+            
+            // Применяем бинаризацию
+            for (let i = 0; i < data.length; i += 4) {
+              const val = data[i] > threshold ? 255 : 0;
+              data[i] = data[i+1] = data[i+2] = val;
+            }
+          }
+          
+          // 4. Инверсия (для светлых цифр на тёмном фоне)
+          if (mode === 'invert') {
+            for (let i = 0; i < data.length; i += 4) {
+              data[i] = 255 - data[i];
+              data[i+1] = 255 - data[i+1];
+              data[i+2] = 255 - data[i+2];
+            }
+          }
+          
+          ctx.putImageData(imageData, 0, 0);
+          canvas.toBlob(blob => resolve({ blob, url: canvas.toDataURL() }), 'image/jpeg', 0.95);
+          
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.onerror = reject;
+      img.src = e.target.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+// ============ OCR: РАСПОЗНАВАНИЕ С ФОТО ============
+async function handleOcrImage(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  
+  lastOcrFile = file;
+  await runOcr(file);
+  event.target.value = '';
+}
+
+async function runOcr(file) {
+  const mode = document.getElementById('ocrMode').value;
+  const progressDiv = document.getElementById('ocrProgress');
+  const progressFill = document.getElementById('ocrProgressFill');
+  const statusDiv = document.getElementById('ocrStatus');
+  const previewDiv = document.getElementById('ocrPreview');
+  const retryBtn = document.getElementById('retryBtn');
+
+  progressDiv.style.display = 'block';
+  previewDiv.innerHTML = '';
+  progressFill.style.width = '0%';
+  statusDiv.textContent = 'Обработка изображения...';
+  retryBtn.style.display = 'none';
+
+  try {
+    // Предобработка
+    statusDiv.textContent = 'Предобработка...';
+    progressFill.style.width = '10%';
+    const { blob: processedBlob, url: processedUrl } = await preprocessImage(file, mode);
+    
+    // Показать превью
+    const originalUrl = URL.createObjectURL(file);
+    previewDiv.innerHTML = `
+      <div class="preview-row">
+        <div class="preview-box">
+          <img src="${originalUrl}" alt="Оригинал">
+          <div class="label">Оригинал</div>
+        </div>
+        <div class="preview-box">
+          <img src="${processedUrl}" alt="Обработано">
+          <div class="label">Обработано</div>
+        </div>
+      </div>
+    `;
+
+    statusDiv.textContent = 'Инициализация OCR...';
+    progressFill.style.width = '20%';
+
+    const result = await Tesseract.recognize(processedBlob, 'rus+eng', {
+      logger: m => {
+        if (m.status === 'recognizing text') {
+          const progress = Math.round(m.progress * 100);
+          progressFill.style.width = (20 + progress * 0.7) + '%';
+          statusDiv.textContent = `Распознавание... ${progress}%`;
+        }
+      }
+    });
+
+    progressFill.style.width = '95%';
+    statusDiv.textContent = 'Обработка результата...';
+
+    const text = result.data.text;
+    const numbers = extractNumbers(text);
+    
+    progressFill.style.width = '100%';
+    
+    if (numbers.length > 0) {
+      const bestNumber = numbers.reduce((a, b) => a.length >= b.length ? a : b);
+      document.getElementById('newReading').value = bestNumber;
+      statusDiv.textContent = `✅ Распознано: ${bestNumber} (проверьте и сохраните)`;
+      statusDiv.style.color = '#059669';
+    } else {
+      statusDiv.textContent = '❌ Не удалось распознать. Попробуйте другой режим.';
+      statusDiv.style.color = '#dc2626';
+      retryBtn.style.display = 'block';
+    }
+
+    setTimeout(() => {
+      progressDiv.style.display = 'none';
+      statusDiv.style.color = '';
+    }, 5000);
+
+  } catch (err) {
+    console.error('OCR error:', err);
+    statusDiv.textContent = '❌ Ошибка распознавания.';
+    statusDiv.style.color = '#dc2626';
+    retryBtn.style.display = 'block';
+    setTimeout(() => {
+      progressDiv.style.display = 'none';
+      statusDiv.style.color = '';
+    }, 3000);
+  }
+}
+
+function retryOcr() {
+  if (!lastOcrFile) return;
+  
+  // Переключаем режим
+  const modes = ['auto', 'contrast', 'invert', 'none'];
+  const currentMode = document.getElementById('ocrMode').value;
+  const currentIndex = modes.indexOf(currentMode);
+  const nextIndex = (currentIndex + 1) % modes.length;
+  document.getElementById('ocrMode').value = modes[nextIndex];
+  
+  runOcr(lastOcrFile);
+}
+
+function extractNumbers(text) {
+  const lines = text.split('\n').map(l => l.replace(/\s/g, ''));
+  const numbers = [];
+  
+  lines.forEach(line => {
+    const matches = line.match(/\d{4,}/g);
+    if (matches) {
+      numbers.push(...matches);
+    }
+  });
+  
+  return numbers;
+}
+
+// ============ ДЕЙСТВИЯ: ПОКАЗАНИЯ ============
+let currentCounterId = null;
+
+function openReading(id) {
+  currentCounterId = id;
+  const c = state.counters.find(x => x.id === id);
+  document.getElementById('modalTitle').textContent = 'Показания: ' + c.name;
+  document.getElementById('newReading').value = '';
+  document.getElementById('prevHint').textContent = 'Предыдущие: ' + formatNum(c.current) + ' ' + c.unit;
+  document.getElementById('ocrProgress').style.display = 'none';
+  document.getElementById('ocrPreview').innerHTML = '';
+  document.getElementById('retryBtn').style.display = 'none';
+  document.getElementById('modalReading').classList.add('show');
+  setTimeout(() => document.getElementById('newReading').focus(), 100);
+}
+
+function saveReading() {
+  const val = parseFloat(document.getElementById('newReading').value);
+  if (isNaN(val) || val < 0) { alert('Введите корректное число'); return; }
+  const c = state.counters.find(x => x.id === currentCounterId);
+  if (val < c.current) {
+    if (!confirm('Новое показание меньше предыдущего. Продолжить?')) return;
+  }
+  c.previous = c.current;
+  c.current = val;
+  c.lastDate = new Date().toISOString();
+  const delta = Math.max(0, val - c.previous);
+  c.history.unshift({
+    id: 'h' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+    date: c.lastDate,
+    previous: c.previous,
+    current: c.current,
+    delta: delta,
+    sum: delta * c.tariff
+  });
+  saveState();
+  closeModal('modalReading');
+  render();
+}
+
+// ============ ДЕЙСТВИЯ: НАСТРОЙКИ СЧЁТЧИКА ============
+let selectedType = 'other';
+
+function selectType(type) {
+  selectedType = type;
+  document.querySelectorAll('.type-option').forEach(el => {
+    el.classList.toggle('selected', el.dataset.type === type);
+  });
+  const unitMap = { cold: 'м³', hot: 'м³', electric: 'кВт·ч', other: '' };
+  const unitInput = document.getElementById('counterUnit');
+  if (!unitInput.value || unitInput.value === 'м³' || unitInput.value === 'кВт·ч' || unitInput.value === 'ед.') {
+    unitInput.value = unitMap[type] || 'ед.';
+  }
+}
+
+function openCounterSettings(id) {
+  currentCounterId = id;
+  const c = state.counters.find(x => x.id === id);
+  document.getElementById('counterModalTitle').textContent = 'Настройки: ' + c.name;
+  document.getElementById('counterName').value = c.name;
+  document.getElementById('counterUnit').value = c.unit;
+  document.getElementById('counterInitial').value = c.initialReading || 0;
+  document.getElementById('counterTariff').value = c.tariff;
+  document.getElementById('deleteCounterBtn').style.display = '';
+  selectedType = c.type || 'other';
+  document.querySelectorAll('.type-option').forEach(el => {
+    el.classList.toggle('selected', el.dataset.type === selectedType);
+  });
+  document.getElementById('modalCounter').classList.add('show');
+}
+
+function saveCounter() {
+  const c = state.counters.find(x => x.id === currentCounterId);
+  if (!c) return;
+  c.name = document.getElementById('counterName').value.trim() || 'Без названия';
+  c.unit = document.getElementById('counterUnit').value.trim() || 'ед.';
+  c.type = selectedType;
+  const t = parseFloat(document.getElementById('counterTariff').value);
+  if (!isNaN(t) && t >= 0) c.tariff = t;
+
+  const newInitial = parseFloat(document.getElementById('counterInitial').value);
+  if (!isNaN(newInitial) && newInitial >= 0) {
+    if (!c.history || c.history.length === 0) {
+      c.initialReading = newInitial;
+      c.current = newInitial;
+      c.previous = newInitial;
+    } else {
+      c.initialReading = newInitial;
+    }
+  }
+
+  saveState();
+  closeModal('modalCounter');
+  render();
+}
+
+function deleteCounter() {
+  if (!confirm('Удалить счётчик и всю его историю?')) return;
+  state.counters = state.counters.filter(x => x.id !== currentCounterId);
+  saveState();
+  closeModal('modalCounter');
+  render();
+}
+
+function addCounter() {
+  const name = prompt('Название нового счётчика:', 'Новый счётчик');
+  if (!name) return;
+  const id = 'c' + Date.now();
+  const type = detectType(name);
+  const unitMap = { cold: 'м³', hot: 'м³', electric: 'кВт·ч', other: 'ед.' };
+  state.counters.push({
+    id, name, unit: unitMap[type], tariff: 0, type,
+    initialReading: 0, current: 0, previous: 0, lastDate: null, history: []
+  });
+  saveState();
+  openCounterSettings(id);
+}
+
+function updateTariff(id, val) {
+  const c = state.counters.find(x => x.id === id);
+  const t = parseFloat(val);
+  if (!isNaN(t) && t >= 0) {
+    c.tariff = t;
+    saveState();
+    render();
+  }
+}
+
+// ============ ДЕЙСТВИЯ: РЕДАКТИРОВАНИЕ ИСТОРИИ ============
+let editingCounterId = null;
+let editingHistoryId = null;
+
+function openEditHistory(counterId, historyId) {
+  const c = state.counters.find(x => x.id === counterId);
+  if (!c) return;
+  const h = c.history.find(x => x.id === historyId);
+  if (!h) return;
+  editingCounterId = counterId;
+  editingHistoryId = historyId;
+  document.getElementById('editPrevious').value = h.previous;
+  document.getElementById('editCurrent').value = h.current;
+  const d = new Date(h.date);
+  const pad = n => String(n).padStart(2, '0');
+  const local = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  document.getElementById('editDate').value = local;
+  document.getElementById('modalEditHistory').classList.add('show');
+}
+
+function saveHistoryEdit() {
+  const c = state.counters.find(x => x.id === editingCounterId);
+  if (!c) return;
+  const h = c.history.find(x => x.id === editingHistoryId);
+  if (!h) return;
+
+  const prev = parseFloat(document.getElementById('editPrevious').value);
+  const curr = parseFloat(document.getElementById('editCurrent').value);
+  const dateStr = document.getElementById('editDate').value;
+
+  if (isNaN(prev) || isNaN(curr) || prev < 0 || curr < 0) {
+    alert('Введите корректные числа'); return;
+  }
+  if (curr < prev) {
+    if (!confirm('Текущие показания меньше предыдущих. Продолжить?')) return;
+  }
+  if (!dateStr) {
+    alert('Укажите дату'); return;
+  }
+
+  h.previous = prev;
+  h.current = curr;
+  h.date = new Date(dateStr).toISOString();
+  h.delta = Math.max(0, curr - prev);
+  h.sum = h.delta * c.tariff;
+
+  c.history.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+  for (let i = 1; i < c.history.length; i++) {
+    c.history[i].previous = c.history[i-1].current;
+    c.history[i].delta = Math.max(0, c.history[i].current - c.history[i].previous);
+    c.history[i].sum = c.history[i].delta * c.tariff;
+  }
+
+  if (c.history.length > 0) {
+    const last = c.history[c.history.length - 1];
+    c.previous = c.history.length > 1 ? c.history[c.history.length - 2].current : c.initialReading;
+    c.current = last.current;
+    c.lastDate = last.date;
+  } else {
+    c.current = c.initialReading;
+    c.previous = c.initialReading;
+    c.lastDate = null;
+  }
+
+  saveState();
+  closeModal('modalEditHistory');
+  render();
+}
+
+// ============ ЭКСПОРТ / ИМПОРТ ============
+function exportData() {
+  const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'counters-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importData(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if (!data.counters) throw new Error('Неверный формат');
+      if (!confirm('Заменить текущие данные импортированными?')) return;
+      state = migrateState(data);
+      saveState();
+      render();
+      alert('Импорт успешен');
+    } catch(err) {
+      alert('Ошибка импорта: ' + err.message);
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+function resetAll() {
+  if (!confirm('Удалить ВСЕ данные без возможности восстановления?')) return;
+  if (!confirm('Точно-точно?')) return;
+  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem('counters_app_v1');
+  state = loadState();
+  render();
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('show');
+}
+
+document.querySelectorAll('.modal').forEach(m => {
+  m.addEventListener('click', e => {
+    if (e.target === m) m.classList.remove('show');
+  });
+});
+
+// ============ УТИЛИТЫ ============
+function formatNum(n) {
+  if (n === null || n === undefined || isNaN(n)) return '0';
+  return Number(n).toLocaleString('ru-RU', { maximumFractionDigits: 3 });
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+render();
+</script>
+
+</body>
+</html>
